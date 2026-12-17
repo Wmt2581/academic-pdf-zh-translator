@@ -1,0 +1,19 @@
+{
+  "body": 10.5,
+  "heading": 11.5,
+  "min_body": 9,
+  "min_ratio": 0.88,
+  "max_leading": 1.46,
+  "min_leading": 1.2,
+  "letter_space": 0.14,
+  "ink": "#201c1a",
+  "link": "#0000ff",
+  "dpi": 180,
+  "fonts": {
+    "regular": "",
+    "bold": "",
+    "latin": "",
+    "italic": "",
+    "latin_bold": ""
+  }
+}

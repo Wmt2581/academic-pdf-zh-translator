@@ -1,0 +1,6 @@
+pypdf>=6.2,<7
+pdfminer.six>=20250506
+pdfplumber>=0.11.7,<0.12
+pypdfium2>=5,<6
+reportlab>=4.2,<5
+Pillow>=10

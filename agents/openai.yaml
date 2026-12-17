@@ -1,0 +1,4 @@
+interface:
+  display_name: "SCI 论文中文精读"
+  short_description: "保留原版图表与公式，按学术段落翻译英文论文并先生成排版预览"
+  default_prompt: "使用 $academic-pdf-zh-translator 将这篇英文论文翻译为中文 PDF，保留图表并先生成预览。"
