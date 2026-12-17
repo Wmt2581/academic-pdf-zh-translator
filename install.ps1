@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $name = 'academic-pdf-zh-translator'
 $base = [System.IO.Path]::GetFullPath($SkillsRoot)
 $target = Join-Path $base $name
-$manifest = @('SKILL.md','README.md','requirements.txt','install.ps1','agents\openai.yaml','assets\style.json','references\translation.md','references\layout.md','references\terms.tsv','scripts\paper.py','scripts\analyze.py','scripts\publish.py','scripts\typeset.py','tests\test_workflow.py')
+$manifest = @('SKILL.md','README.md','requirements.txt','install.ps1','agents\openai.yaml','assets\style.json','references\translation.md','references\layout.md','references\terms.tsv','scripts\paper.py','scripts\analyze.py','scripts\publish.py','scripts\typeset.py','tests\test_workflow.py','scripts\doctor.py','references\exchange.md','platforms\codex.md','platforms\claude-code.md','platforms\trae.md','platforms\doubao.md','platforms\deepseek-harness.md','tools\portable.py','build-windows.cmd','tests\test_portability.py','tests\verification.md')
 foreach ($relative in $manifest) {
     $source = Join-Path $PSScriptRoot $relative
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing required file $relative" }
