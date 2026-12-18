@@ -84,7 +84,8 @@ class Portability(unittest.TestCase):
     def init_job(self):
         sample(self.src)
         self.op('deepseek-harness','init','--source',self.src)
-        self.op('codex','review','--checked')
+        self.op('codex','review','--checked','--journal','Journal of Agronomy')
+        self.assertTrue(json.loads((self.job/'metadata.json').read_text('utf8'))['title_en'])
 
     def request(self,host,limit=4):
         self.op(host,'request','--limit',str(limit))
@@ -101,10 +102,11 @@ class Portability(unittest.TestCase):
     def test_batch_defences(self):
         self.init_job()
         req=self.request('doubao',1)
+        req['title_zh']='稻田研究'
         key=next(iter(req['translations']))
         req['translations'][key]='摘要'
         orig=(self.job/'drafts.json').read_bytes()
-        for bad in [dict(req,batch='stale'),dict(req,translations={}),dict(req,translations={key:'摘要','other':'多余'}),
+        for bad in [dict(req,title_zh=''),dict(req,batch='stale'),dict(req,translations={}),dict(req,translations={key:'摘要','other':'多余'}),
                     dict(req,translations={key:''}),dict(req,translations={key:'中\n文'})]:
             self.op('python','accept','--batch',self.save(bad),ok=False)
             self.assertEqual((self.job/'drafts.json').read_bytes(),orig)
@@ -114,7 +116,7 @@ class Portability(unittest.TestCase):
         self.request('claude-code',2)
         self.op('trae','accept','--batch',self.save(req),ok=False)
         self.assertEqual((self.job/'drafts.json').read_bytes(),orig)
-        self.assertFalse(json.loads(self.op('deepseek-harness','status'))['approved'])
+        self.assertEqual(json.loads(self.op('deepseek-harness','status'))['saved'],0)
 
     def test_resume_between_hosts(self):
         self.init_job()
@@ -124,29 +126,25 @@ class Portability(unittest.TestCase):
             '2 材料与方法','在15 cm深处取土。','两地间的差异','在第二个生长季估算。','3 结果与分析及讨论','第一处田块产量较高。','第一处田块增产12%。','4 结论','这种差异可能与土壤碳变异有关。']
         text=dict(zip(ids,zh,strict=True))
         first=self.request('doubao',2)
+        self.assertIn('title_zh',first)
+        first['title_zh']='稻田研究'
         for k in first['translations']:first['translations'][k]=text[k]
         self.op('python','accept','--batch',self.save(first))
         self.op('trae','accept','--batch',self.save(first),ok=False)
         req=self.request('deepseek-harness',50)
         self.assertFalse(set(first['translations']) & set(req['translations']))
-        self.assertNotIn(ids[-1],req['translations'])
+        self.assertIn(ids[-1],req['translations'])
+        self.assertNotIn('title_zh',req)
         for k in req['translations']:req['translations'][k]=text[k]
         self.op('claude-code','accept','--batch',self.save(req))
-        self.op('codex','preview')
-        self.assertEqual(len(PdfReader(self.job/'preview.pdf').pages),5)
-        self.assertEqual(len(PdfReader(self.job/'preview_comparison.pdf').pages),5)
-        self.op('deepseek-harness','full',ok=False)
-        self.op('trae','approve','--confirmed')  # Simulated confirmation on a synthetic paper only.
-        req=self.request('doubao',50)
-        for k in req['translations']:req['translations'][k]=text[k]
-        self.op('python','accept','--batch',self.save(req))
+        self.assertEqual(json.loads(self.op('codex','status'))['article']['title_zh'],'稻田研究')
         self.op('deepseek-harness','full')
         self.assertEqual(json.loads(self.op('codex','status'))['pending'],[])
-        with pdfplumber.open(self.job/'translated.pdf') as pdf:
+        with pdfplumber.open(self.job/'Journal of Agronomy+稻田研究.pdf') as pdf:
             self.assertEqual(len(pdf.pages),7)
             s=''.join(ch['text'] for p in pdf.pages for ch in p.chars)
             for v in ('摘要','引言','4.53','x = a','Figure 1','References','可能'):self.assertIn(v,s)
-        self.assertTrue((self.job/'quality_report.md').exists())
+        self.assertTrue((self.job/'Journal of Agronomy+稻田研究.md').exists())
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

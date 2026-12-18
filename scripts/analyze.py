@@ -324,14 +324,5 @@ def plan(pages):
             if use:last=rec
         if any(t['role']=='review' for t in ls):p['review'].append('check-unmapped-text')
         p['review']=list(dict.fromkeys(p['review']))
-    choices=[p for p in pages if any(b['page']==p['n'] and b['translate'] for b in regions)]
-    chosen=[]
-    for tag in ('abstract','introduction','equation','table','figure','methods','results','combined','discussion','conclusions','any'):
-        if len(chosen)>=5:break
-        def score(p):
-            return int(any(b['section'] in ('results','combined') for b in p['lines'])) if tag=='figure' else 0
-        for p in sorted(choices,key=score,reverse=True):
-            if p['n'] not in chosen and (tag=='any' or tag in p['features'] or any(l['section']==tag for l in p['lines'])):
-                chosen.append(p['n']);break
-    return dict(body=body,preview=sorted(chosen),regions=regions,
+    return dict(body=body,regions=regions,
                 checks={str(p['n']):p['errors']+p['review'] for p in pages if p['errors']+p['review']})

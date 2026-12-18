@@ -2,9 +2,7 @@
 from pypdf import PdfReader,PdfWriter
 from pypdf.generic import (NameObject as N, DictionaryObject as D, ArrayObject as A, RectangleObject as Box,
                            DecodedStreamObject, FloatObject,TextStringObject)
-from pathlib import Path
-from collections import Counter
-import io, re, sys, math, hashlib
+import io, re, sys, math
 from PIL import ImageChops, ImageDraw
 import pypdfium2 as pdfium
 from analyze import hit,union,stream,SHOW
@@ -18,12 +16,6 @@ def add(w,data,extra=None):
 def form(w,p,raw=None):
     return add(w,raw if raw is not None else p.get_contents().get_data() if p.get_contents() is not None else b'',
                {N('/Type'):N('/XObject'),N('/Subtype'):N('/Form'),N('/BBox'):Box(p.mediabox),N('/Resources'):p['/Resources'].clone(w)})
-def simple(w,items,s,wid,h):
-    p=w.add_blank_page(width=wid,height=h)
-    p[N('/Resources')]=D({N('/XObject'):D({N('/'+k):v for k,v in items.items()})})
-    p[N('/Contents')]=add(w,s)
-    return p
-
 def remove_text(q,r,pg,remove):
     st=stream(q,r)
     output=[];stack=[];num=0
@@ -130,56 +122,35 @@ def links(p,pg,blocks,records):
     p[N('/Annots')]=out
     return moved,skipped
 
-def build(src,pgs,plan,zh,style,staging,preview):
+def build(src,pgs,plan,zh,style,staging,filename):
     r=PdfReader(src)
-    w=PdfWriter() if preview else PdfWriter(clone_from=r)
-    if preview:w.pdf_header='%PDF-1.7'
-    else:
-        for key in ['/MarkInfo','/StructTreeRoot']:w.root_object.pop(key,None)
+    w=PdfWriter(clone_from=r)
+    for key in ['/MarkInfo','/StructTreeRoot']:w.root_object.pop(key,None)
     w.root_object[N('/Lang')]=TextStringObject('zh-CN')
-    nums=plan['preview'] if preview else list(range(1,len(pgs)+1))
-    audit=[]
-    layers=[]
-    for n in nums:
-        pg=pgs[n-1];q=r.pages[n-1]
+    audit=[];layers=[]
+    for n,pg in enumerate(pgs,1):
+        q=r.pages[n-1]
         bs=[dict(b) for b in plan['regions'] if b['page']==n and b['translate']]
         rec=[];adjust=(0,0)
-        if not preview:
-            p=w.pages[n-1];p.pop('/StructParents',None)
-            for a in p.get('/Annots',[]):a.get_object().pop('/StructParent',None)
+        p=w.pages[n-1];p.pop('/StructParents',None)
+        for a in p.get('/Annots',[]):a.get_object().pop('/StructParent',None)
         if bs:
             rem=frames(pg,bs)
             raw=remove_text(q,r,pg,rem)
             buf,rec=draw(style,pg,bs,zh)
             layer=PdfReader(io.BytesIO(buf));layers.append(layer)
             overlay=form(w,layer.pages[0])
-            if preview:
-                simple(w,{'Original':form(w,q,raw),'ZH':overlay},b'q /Original Do Q\nq /ZH Do Q\n',pg['w'],pg['h'])
-            else:
-                p[N('/Resources')]=D(p['/Resources'])
-                res=p['/Resources'];xs=D(res['/XObject']) if '/XObject' in res else D()
-                key='/ZHText'
-                while key in xs:key+='Z'
-                xs[N(key)]=overlay;res[N('/XObject')]=xs
-                p[N('/Contents')]=add(w,b'q\n'+raw+b'\nQ\nq '+key.encode()+b' Do Q\n')
-                adjust=links(p,pg,bs,rec)
-        elif preview:
-            if pg['errors']:raise ValueError('预览含非标准坐标页，需先校正')
-            simple(w,{'Original':form(w,q)},b'q /Original Do Q',pg['w'],pg['h'])
-        if preview:w.add_outline_item('原文第 '+str(n)+' 页',len(w.pages)-1)
+            p[N('/Resources')]=D(p['/Resources'])
+            res=p['/Resources'];xs=D(res['/XObject']) if '/XObject' in res else D()
+            key='/ZHText'
+            while key in xs:key+='Z'
+            xs[N(key)]=overlay;res[N('/XObject')]=xs
+            p[N('/Contents')]=add(w,b'q\n'+raw+b'\nQ\nq '+key.encode()+b' Do Q\n')
+            adjust=links(p,pg,bs,rec)
         audit.append(dict(page=n,lines=rec,links=adjust,regions=[{k:b[k] for k in ('id','box','frame')} for b in bs]))
-    output=staging/('preview.pdf' if preview else 'translated.pdf')
+    output=staging/filename
     w.compress_identical_objects(remove_duplicates=False,remove_unreferenced=True)
     w.write(output)
-    if preview:
-        comp=PdfWriter();comp.pdf_header='%PDF-1.7'
-        other=PdfReader(output)
-        for i,n in enumerate(nums):
-            pg=pgs[n-1];width=pg['w'];h=pg['h']
-            simple(comp,{'English':form(comp,r.pages[n-1]),'Chinese':form(comp,other.pages[i])},
-                   f'q /English Do Q\nq 1 0 0 1 {width+12:.5f} 0 cm /Chinese Do Q'.encode(),width*2+12,h)
-            comp.add_outline_item('原文第 '+str(n)+' 页 · 左英右中',i)
-        comp.write(staging/'preview_comparison.pdf')
     verify(src,output,audit,staging,style['dpi'])
     return audit
 

@@ -26,8 +26,9 @@ paper-work*/
 **/batch*.json
 **/pending.json
 **/audit.json
-**/preview_report.md
-**/quality_report.md
+**/metadata.json
+**/*+*.md
+**/*_report.md
 **/structure.md
 **/.lock
 .dsh/

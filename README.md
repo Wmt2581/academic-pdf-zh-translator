@@ -1,6 +1,6 @@
 # 英文 SCI 论文中文精读 · academic-pdf-zh-translator
 
-同一套本地 PDF 核心提供 Codex、Claude Code、TRAE 中国版、豆包工作、DeepSeek Harness 五个入口，也可独立使用 Python。模型逐段翻译并校核，程序只负责解析、原位替换、排版和质量检测。默认先交付 3–5 页预览，用户确认后才继续全文。脚本不自动上传论文，不需要额外翻译 API。选择在线模型时，请先确认原文可以交给该服务处理。
+同一套本地 PDF 核心提供 Codex、Claude Code、TRAE 中国版、豆包工作、DeepSeek Harness 五个入口，也可独立使用 Python。模型逐段翻译并校核，程序只负责解析、原位替换、排版和质量检测。默认直接处理全文指定章节，按 `期刊英文名+中文译题.pdf` 命名，附同名 Markdown 质量报告。脚本不自动上传论文，不需要额外翻译 API。选择在线模型时，请先确认原文可以交给该服务处理。
 
 **第一次使用 DeepSeek Harness**　建议先在一个项目试用。把下方路径替换为论文所在的现有项目，在源码根目录执行安装命令，然后用 Harness 打开该项目，输入本页给出的调用指令。只安装到该项目，不改用户级设置。
 
@@ -23,10 +23,10 @@ python tools/portable.py install deepseek-harness --project "项目路径"
 | 豆包工作 | 按下方方法生成 doubao 目录，使用客户端提供的个人技能导入入口 | 在工作任务中指定本技能 |
 | 独立 Python | 直接使用 `scripts/paper.py` 或生成 python 目录 | 按下方命令运行，译文由用户选择的模型提供 |
 
-推荐指令为「翻译当前目录的英文 SCI 论文，保留图表、题注、公式和引用，先生成 5 页预览、中英对照和报告，等我确认再继续」。使用 DeepSeek Harness 时可直接输入以下内容。
+推荐指令为「翻译当前目录的英文 SCI 论文，保留图表、题注、公式和引用，直接交付完整中文 PDF 和质量报告」。使用 DeepSeek Harness 时可直接输入以下内容。
 
 ```text
-/academic-pdf-zh-translator 请翻译当前目录的英文论文，先生成中文预览和中英对照，等我确认。
+/academic-pdf-zh-translator 请翻译当前目录的英文论文，完成全文校核后按期刊英文名+中文译题命名。
 ```
 
 ### 用户级与项目级
@@ -76,7 +76,15 @@ $job = Join-Path $HOME 'paper-work'  # 可改为有写权限的外部作业目�
 & $py $script status $job
 ```
 
-先阅读 [定位与版面规则](references/layout.md) 和结构定位结果，核实自动候选。扫描或乱码页仅在正常提取失败时用 `init 新目录 --source 文件 --ocr --lang eng`；缺少本地 OCR 时，按原图人工转录分区。保留上一任务以便对照。修正 plan.json，填好 terms.json。
+先阅读 [定位与版面规则](references/layout.md) 和结构定位结果，核实自动候选。扫描或乱码页仅在正常提取失败时用 `init 新目录 --source 文件 --ocr --lang eng`。缺少本地 OCR 时，按原图人工转录分区。保留上一任务以便对照。修正 plan.json，填好 terms.json。
+
+## 题名与输出
+
+初始化后，模型依据论文首页核实 metadata.json 中的 journal_en（正式英文刊名）和 title_en（完整英文题名），根据摘要和研究内容把完整中文译题写入 title_zh。核查冒号后的副标题、化学式、专名和限定词。脚本只提取候选信息，不臆造缺失刊名。译题用于文件名和报告，原页中的英文题目保持不变。若使用纯文字交接，可由首批回复补齐译题。旧作业首次运行 status 时会自动建立缺失的 metadata.json。
+
+以示例刊名和题目为例，生成的两个文件为 `Journal of Agronomy+稻田土壤碳的季节变化.pdf` 和 `Journal of Agronomy+稻田土壤碳的季节变化.md`。加号为半角，前后不额外加空格。保留英文刊名的大小写与内部空格。文件名中的系统禁用字符替换成全角字符，报告中保留完整译题。若同名文件已存在，将新文件放入 version-2 等独立目录。若单个文件名超长，保留译稿，先核对元数据，不自行删减译题。
+
+## 全文翻译
 
 ```powershell
 & $py $script review $job --checked
@@ -89,24 +97,17 @@ $job = Join-Path $HOME 'paper-work'  # 可改为有写权限的外部作业目�
 
 反复读取 pending.json 并逐段翻译。batch.json 是键为请求 ID、值为中文字符串的 UTF-8 JSON 对象，例如 `{"p001b002":"摘要","p001b003":"施肥与土壤有机碳含量的变化有关[1]。"}`。真实 ID 由本次定位决定。put 会检查权限范围、跳过相同译文并阻止误覆盖。明确校订用 `--revise`，可在 drafts.json 的 history 取回旧值。
 
-```powershell
-& $py $script preview $job
-```
-
-交付 preview.pdf、preview_comparison.pdf 和补完复核结果的 preview_report.md 后停止。用户明确确认当前版本后才执行下一组命令。完成剩余 pending 批次后才能运行 full。
+处理所有批次并校核后直接生成全文。review 是执行模型对结构的内部检查。分批大小只影响单次工作量。
 
 ```powershell
-& $py $script approve $job --confirmed
-& $py $script pending $job --limit 4
-& $py $script put $job --batch (Join-Path $job 'next.json')
 & $py $script full $job
 ```
 
-交付 translated.pdf 与核对后的 quality_report.md。每次排版保留独立的渲染目录、audit.json 和报告初稿。工作目录包含论文数据，仅存放在本地。不得将作业缓存复制到技能目录。
+交付按上述规则命名的 PDF 和核对后的同名 Markdown 质量报告。也可以在 init、review 或 full 命令中附加 `--journal "Journal of Agronomy" --title-zh "稻田土壤碳的季节变化"` 设置对应字段。每次排版保留独立渲染目录、audit.json 和报告初稿。工作目录包含论文数据，仅存放在本地。不得将作业缓存复制到技能目录。
 
 ## 续作与故障处理
 
-- 中断后用原任务目录执行 status 和 pending。state.json 记录源 PDF 的 SHA-256、定位缓存、已生成版本和确认信息。增量译文逐批原子写入。原文文字修改使该片段失效。修改版面、预览译文、字体或 PDF 会使批准失效。不要手工篡改 state.json。原件移动后只可把 source 改为散列完全一致的文件路径。
+- 中断后用原任务目录执行 status 和 pending。state.json 记录源 PDF 的 SHA-256、定位缓存和输出文件。增量译文逐批原子写入。原文文字修改使该片段失效。修改题名或排版不必重复翻译。原件移动后只可把 source 改为散列完全一致的文件路径。
 - 脚本拒绝重复初始化。初次提取异常中断且尚无 state.json 时用另一空目录重建。已有译文保留在原作业中。修改 plan.json 后须重新复核。翻译过程中不得覆盖原 PDF。
 - 无法容纳时先检查段落边界、连字符、长网址、上下标、可用空白及错误的栏序。文字层和受保护对象相交时先缩小错误选区。仍冲突则给出原页、冲突区域和局部调整选项，等用户确认。不要强制降低字号。
 - 若脚本报保护区有差异，查看当次输出目录中的 diff 图片。该次输出不会替换已发布版本。矢量文字、旋转页、非标准裁剪框、复杂嵌套表单、文字裁切路径以及混合扫描层须人工检查或专门转换。任何未解决问题都必须在报告注明。
@@ -114,7 +115,7 @@ $job = Join-Path $HOME 'paper-work'  # 可改为有写权限的外部作业目�
 
 ## 验证
 
-从另一个目录运行 `python 完整路径/tests/test_workflow.py`。测试动态生成无外部数据的期刊样本，并验证跨进程恢复、预览限制、完整排版、检索、表格、公式、图像和扫描页保护。实文使用前还需按版面规则复核当前论文。
+从另一个目录运行 `python 完整路径/tests/test_workflow.py`。测试动态生成无外部数据的期刊样本，并验证跨进程恢复、全文直出、双文件命名、同名保护、检索、表格、公式、图像和扫描页保护。实文使用前还需按版面规则复核当前论文。
 
 
 在源码根目录运行 `python -m unittest discover -s tests -p "test_*.py" -v`，可一并测试五个平台的目录、独立核心、安装路径、跨客户端续作与异常拒绝。详见 [验证记录](tests/verification.md)。
